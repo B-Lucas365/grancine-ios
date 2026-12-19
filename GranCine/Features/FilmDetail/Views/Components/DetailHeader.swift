@@ -3,6 +3,7 @@ import SwiftUI
 struct DetailHeader: View {
     let film: Film
     var height: CGFloat = 560
+    let onBuy: () -> Void
 
     @Environment(\.openURL) private var openURL
 
@@ -35,14 +36,12 @@ struct DetailHeader: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            Button {} label: {
+            Button(action: onBuy) {
                 Label("Comprar ingressos", systemImage: "ticket.fill")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 50)
             }
             .buttonStyle(.glassProminent)
-            .disabled(true)
-            .accessibilityHint("Venda de ingressos em breve")
 
             if let trailer = film.trailerURL {
                 Button {

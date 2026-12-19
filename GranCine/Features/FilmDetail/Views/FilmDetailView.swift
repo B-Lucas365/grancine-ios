@@ -2,7 +2,9 @@ import SwiftUI
 
 struct FilmDetailView: View {
     @Environment(CatalogStore.self) private var catalog
+    @Environment(Router.self) private var router
     @State private var film: Film
+    @State private var showingSessions = false
 
     init(film: Film) {
         _film = State(initialValue: film)
@@ -11,7 +13,7 @@ struct FilmDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                DetailHeader(film: film)
+                DetailHeader(film: film) { showingSessions = true }
                 OverviewSection(film: film)
                 if !film.cast.isEmpty { CastSection(cast: film.cast) }
                 InformationSection(film: film)
@@ -31,6 +33,13 @@ struct FilmDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingSessions) {
+            SessionSheet(film: film) { showtime in
+                showingSessions = false
+                router.push(.seats(film, showtime))
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: showingSessions)
         .task { film = await catalog.details(for: film) }
     }
 }

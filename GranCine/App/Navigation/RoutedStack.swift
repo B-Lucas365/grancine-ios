@@ -15,6 +15,7 @@ struct RoutedStack<Root: View>: View {
     private func destination(for route: Route) -> some View {
         switch route {
         case .film(let film): FilmDetailView(film: film)
+        case .seats(let film, let showtime): SeatSelectionView(film: film, showtime: showtime)
         }
     }
 }

@@ -27,3 +27,14 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 - **Rede:** listas e detalhes do destaque são buscados em paralelo, e as imagens ficam em cache de disco.
 - **Listas:** são preguiçosas (`LazyHStack`), então só montam o que aparece na tela.
 - **Gêneros:** ficam fixos no app, o que economiza uma requisição na abertura.
+
+## Sala 3D
+
+| Tecnologia | Por quê |
+|---|---|
+| RealityKit | Renderização 3D nativa sobre Metal, integrada ao SwiftUI via `RealityView` |
+| USDZ | Formato 3D nativo da Apple, carregado direto do bundle |
+| Blender (script Python) | Gera a sala, as poltronas e a luz pré-calculada de forma reproduzível (`Tools/TheaterGenerator/build.sh`) |
+| Iluminação pré-calculada | Sombras e luzes viram textura; em tempo real só há material sem luz, o que poupa GPU e bateria |
+| Instancing (`MeshInstancesComponent`) | 120 poltronas em 3 chamadas de desenho (livre, ocupada, selecionada) |
+| Toque por raio | Calcula a poltrona tocada sem 120 colisores |
