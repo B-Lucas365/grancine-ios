@@ -9,7 +9,6 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 | **Liquid Glass** (iOS 26) | Tab bar, barras e botões com o material de vidro do sistema. |
 | **SF Symbols** | Ícones da própria Apple, que acompanham peso e tamanho do texto. |
 | **Observation** (`@Observable`) | Estado do catálogo e da compra sem boilerplate; só redesenha o que mudou. |
-| **RealityKit** (`RealityView`) | Sala 3D em Metal: materiais PBR (veludo com *sheen*, verniz com *clearcoat*), luz de ambiente (IBL), sombras e câmera animada. |
 | **URLSession + async/await** | Rede nativa, buscas em paralelo e cache de imagens com `URLCache`. |
 | **TMDB** | Filmes reais: em cartaz, em breve, logos, elenco, trailer e classificação indicativa. |
 | **XcodeGen** | Projeto gerado de um `project.yml`, sem conflitos de `.xcodeproj` no Git. |
@@ -18,10 +17,13 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 - **Em desenvolvimento:** o token do TMDB fica em `Config/Secrets.xcconfig`, fora do Git.
 - **Em Release:** o app chama o proxy na Vercel, e nenhuma chave vai dentro do app publicado.
 
+## Arquitetura
+- **Pastas por feature:** `Features/Catalog`, `FilmDetail`, `Search`, `Tickets`. Cada uma tem suas `Views` e `Components`.
+- **`Core`:** o que é compartilhado. Modelos de domínio, design system, extensões e rede.
+- **Dados:** as telas dependem do protocolo `MovieRepository`, não do TMDB direto. Isso permite trocar a fonte ou usar dados falsos nos testes sem mexer na interface.
+- **Navegação:** rotas tipadas (`Route`) e um `Router` por aba.
+
 ## Performance
-- **Sala gerada por código:** nenhum modelo 3D é baixado, e a geometria estática é fundida em poucas malhas.
-- **Poltronas:** as 120 usam uma única malha composta e compartilham três materiais.
-- **Luz:** os LEDs usam material sem iluminação, e só uma luz projeta sombra.
-- **Letreiro:** renderizado uma vez numa textura com mipmaps.
-- **Carregamento:** o 3D só é montado ao entrar na tela de poltronas, e os detalhes dos filmes do destaque são buscados em paralelo.
-- **Acessibilidade:** respeita "Reduzir movimento".
+- **Rede:** listas e detalhes do destaque são buscados em paralelo, e as imagens ficam em cache de disco.
+- **Listas:** são preguiçosas (`LazyHStack`), então só montam o que aparece na tela.
+- **Gêneros:** ficam fixos no app, o que economiza uma requisição na abertura.
