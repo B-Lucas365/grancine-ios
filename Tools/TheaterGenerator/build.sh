@@ -7,8 +7,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 : "${ROOM_TEXTURE:=4096}"
-: "${SEAT_TEXTURE:=1024}"
-: "${BAKE_SAMPLES:=128}"
+: "${SEAT_TEXTURE:=2048}"
+: "${BAKE_SAMPLES:=96}"
 export ROOM_TEXTURE SEAT_TEXTURE BAKE_SAMPLES
 
 blender -b --factory-startup --python "${0:A:h}/generate_theater.py" -- "$WORK" >"$WORK/blender.log" 2>&1 || {

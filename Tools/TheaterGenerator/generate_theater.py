@@ -7,15 +7,15 @@ import sys
 from mathutils import Matrix, Vector
 
 OUTPUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.getcwd()
-ROOM_TEXTURE = int(os.environ.get("ROOM_TEXTURE", "2048"))
-SEAT_TEXTURE = int(os.environ.get("SEAT_TEXTURE", "1024"))
+ROOM_TEXTURE = int(os.environ.get("ROOM_TEXTURE", "4096"))
+SEAT_TEXTURE = int(os.environ.get("SEAT_TEXTURE", "2048"))
 SAMPLES = int(os.environ.get("BAKE_SAMPLES", "64"))
 
 ROWS = "ABCDEFGHIJ"
 SEATS_PER_ROW = 12
 SEAT_GAP = 0.95
 ROW_DEPTH = 1.4
-ROW_RISE = 0.42
+ROW_RISE = 0.38
 FIRST_ROW_Z = 6.5
 AISLE_HALF = 0.8
 HALF_WIDTH = 8.0
@@ -23,6 +23,8 @@ FRONT = -1.0
 BACK = FIRST_ROW_Z + len(ROWS) * ROW_DEPTH + 0.8
 HEIGHT = 9.0
 LAST_RISE = (len(ROWS) - 1) * ROW_RISE
+DOWNLIGHT_X = (-4.5, 0.0, 4.5)
+DOWNLIGHT_Z = (4.0, 9.0, 13.5, 18.0)
 SCREEN = {"width": 13.0, "height": 5.4, "bottom": 1.8, "z": -0.15, "sag": 0.6}
 
 
@@ -82,6 +84,10 @@ class Parts:
         matrix = Matrix.Translation(to_blender(center)) @ Matrix.Rotation(rot_x, 4, "X") @ Matrix.Diagonal((sx, sz, sy, 1))
         bmesh.ops.create_cube(self.bm(key), size=1.0, matrix=matrix)
 
+    def cylinder(self, key, radius, depth, center, segments=24):
+        matrix = Matrix.Translation(to_blender(center))
+        bmesh.ops.create_cone(self.bm(key), cap_ends=True, cap_tris=False, segments=segments, radius1=radius, radius2=radius, depth=depth, matrix=matrix)
+
     def grid(self, key, columns, rows, point):
         bm = self.bm(key)
         verts = [[bm.verts.new(to_blender(point(i / columns, j / rows))) for j in range(rows + 1)] for i in range(columns + 1)]
@@ -99,10 +105,12 @@ class Parts:
             obj = bpy.data.objects.new(key, mesh)
             bpy.context.collection.objects.link(obj)
             mesh.materials.append(materials[key])
-            if bevels.get(key, 0) > 0:
+            spec = bevels.get(key)
+            if spec:
+                width, segments = spec if isinstance(spec, tuple) else (spec, 2)
                 mod = obj.modifiers.new("bevel", "BEVEL")
-                mod.width = bevels[key]
-                mod.segments = 2
+                mod.width = width
+                mod.segments = segments
                 mod.limit_method = "ANGLE"
             objects.append(obj)
         self.meshes = {}
@@ -131,6 +139,11 @@ def join(objects, name):
     obj.name = name
     obj.data.name = name
     return obj
+
+
+def smooth(obj, angle=0.6):
+    select([obj])
+    bpy.ops.object.shade_smooth_by_angle(angle=angle)
 
 
 def unwrap(obj, margin):
@@ -174,7 +187,7 @@ def configure_cycles(samples):
     scene.render.bake.margin = 6
 
 
-def world(strength, color=0x1A1614):
+def world(strength, color=0x14161C):
     w = bpy.data.worlds.new("World")
     bpy.context.scene.world = w
     bg = w.node_tree.nodes.get("Background")
@@ -214,27 +227,41 @@ def export(objects, filename):
 
 
 def build_seat():
-    fabric = material("SeatFabric", 0xD8D4D0, 0.9)
-    shell = material("SeatShell", 0x3A3A3E, 0.35)
-    tilt = 0.18
-    parts = Parts()
-    parts.box("SeatShell", (0.46, 0.34, 0.4), (0, 0.17, 0.06))
-    parts.box("SeatFabric", (0.56, 0.17, 0.54), (0, 0.43, -0.02))
-    parts.box("SeatFabric", (0.58, 0.8, 0.2), (0, 0.9, 0.27), tilt)
-    parts.box("SeatFabric", (0.5, 0.2, 0.08), (0, 1.17, 0.27), tilt)
-    parts.box("SeatFabric", (0.62, 0.84, 0.06), (0, 0.9, 0.39), tilt)
+    mats = {
+        "Fabric": material("Fabric", 0xD6D3D0, 0.95),
+        "Shell": material("Shell", 0x5A5A60, 0.5),
+        "Pad": material("Pad", 0x2E2E32, 0.45),
+        "Rim": material("Rim", 0x8A8A90, 0.25),
+        "Cup": material("Cup", 0x0C0C0D, 0.3),
+    }
+    tilt = 0.2
+
+    def back_z(y, offset):
+        return offset + (y - 0.86) * math.tan(tilt)
+
+    p = Parts()
+    p.box("Fabric", (0.52, 0.15, 0.5), (0, 0.47, -0.07), 0.05)
+    p.box("Fabric", (0.5, 0.3, 0.15), (0, 0.71, back_z(0.71, 0.19)), tilt)
+    p.box("Fabric", (0.5, 0.34, 0.14), (0, 1.03, back_z(1.03, 0.2)), tilt)
+    p.box("Fabric", (0.58, 0.09, 0.14), (0, 1.2, back_z(1.2, 0.28)), tilt)
+    p.box("Shell", (0.58, 0.98, 0.07), (0, 0.7, back_z(0.7, 0.3)), tilt)
+    p.box("Shell", (0.46, 0.32, 0.42), (0, 0.2, -0.02))
     for side in (-1, 1):
-        parts.box("SeatShell", (0.11, 0.07, 0.62), (side * 0.34, 0.66, 0.03))
-        parts.box("SeatShell", (0.06, 0.52, 0.5), (side * 0.34, 0.36, 0.05))
-    objects = parts.build({"SeatFabric": fabric, "SeatShell": shell}, {"SeatFabric": 0.045, "SeatShell": 0.018})
+        x = side * 0.425
+        p.box("Shell", (0.08, 0.62, 0.6), (x, 0.31, 0.03))
+        p.box("Pad", (0.1, 0.06, 0.68), (x, 0.65, -0.03))
+        p.cylinder("Rim", 0.05, 0.012, (x, 0.684, -0.27))
+        p.cylinder("Cup", 0.04, 0.016, (x, 0.686, -0.27))
+    objects = p.build(mats, {"Fabric": (0.045, 5), "Shell": (0.02, 3), "Pad": (0.025, 4)})
     seat = join(objects, "Seat")
-    unwrap(seat, 0.01)
+    smooth(seat, 0.7)
+    unwrap(seat, 0.008)
     return seat
 
 
 def bake_seat(seat):
-    world(0.45, 0x8A8580)
-    key = light("AREA", "SeatKey", (0.6, 2.6, -1.4), 70, 0xFFF2E6, target=(0, 0.6, 0))
+    world(0.35, 0x8A8C94)
+    key = light("AREA", "SeatKey", (0.6, 2.6, -1.8), 60, 0xFFF2E6, target=(0, 0.6, 0))
     key.data.size = 1.6
     rim = light("AREA", "SeatRim", (-0.8, 2.0, 1.6), 35, 0xFFE2C4, target=(0, 0.8, 0))
     rim.data.size = 1.2
@@ -246,23 +273,28 @@ def bake_seat(seat):
 
 def build_room():
     mats = {
-        "Carpet": material("Carpet", 0x3E3436, 0.95),
-        "Wall": material("Wall", 0x3A3739, 0.9),
-        "Panel": material("Panel", 0x6A5A4E, 0.85),
-        "PanelCut": material("PanelCut", 0x6A5A4E, 0.85),
-        "SconceCut": material("SconceCut", 0x202020, 0.4, 0xFFD2A0, 4.0),
-        "Trim": material("Trim", 0x121213, 0.4),
-        "Stage": material("Stage", 0x1C1B1C, 0.7),
-        "Curtain": material("Curtain", 0x2A1418, 0.9),
-        "Masking": material("Masking", 0x050505, 1.0),
-        "Led": material("Led", 0xFFB36B, 0.5, 0xFFB36B, 9.0),
+        "Carpet": material("Carpet", 0x26252C, 0.98),
+        "Aisle": material("Aisle", 0x3C2D26, 0.98),
+        "Wall": material("Wall", 0x1D2129, 0.9),
+        "Panel": material("Panel", 0x2E3540, 0.92),
+        "PanelCut": material("PanelCut", 0x2E3540, 0.92),
+        "Speaker": material("Speaker", 0x0C0D0F, 0.5),
+        "SpeakerCut": material("SpeakerCut", 0x0C0D0F, 0.5),
         "Sconce": material("Sconce", 0x202020, 0.4, 0xFFD2A0, 4.0),
+        "SconceCut": material("SconceCut", 0x202020, 0.4, 0xFFD2A0, 4.0),
+        "Trim": material("Trim", 0x0E0F12, 0.4),
+        "Stage": material("Stage", 0x18181C, 0.7),
+        "Curtain": material("Curtain", 0x1A1D25, 0.95),
+        "Masking": material("Masking", 0x040404, 1.0),
+        "Led": material("Led", 0xFFB36B, 0.5, 0xFFB36B, 9.0),
         "Exit": material("Exit", 0x0A3A1A, 0.5, 0x2BE06A, 6.0),
-        "Letter": material("Letter", 0xDDDDDD, 0.5, 0xFFF4E8, 1.4),
+        "Letter": material("Letter", 0x9A9A9A, 0.5, 0xFFF4E8, 0.35),
         "Screen": material("Screen", 0xF4ECE0, 0.6, 0xFFF1DE, 2.6),
-        "Ceiling": material("Ceiling", 0x161516, 0.95),
-        "CutawayWall": material("CutawayWall", 0x2E2C2E, 0.9),
+        "Ceiling": material("Ceiling", 0x17191D, 0.95),
+        "CeilingGrid": material("CeilingGrid", 0x0D0E11, 0.6),
+        "Vent": material("Vent", 0x2A2D33, 0.6),
         "Downlight": material("Downlight", 0x303030, 0.4, 0xFFE8CC, 8.0),
+        "CutawayWall": material("CutawayWall", 0x1D2129, 0.9),
         "Booth": material("Booth", 0x303030, 0.4, 0xFFF2DC, 5.0),
     }
     W, A = HALF_WIDTH, AISLE_HALF
@@ -279,8 +311,8 @@ def build_room():
             parts.box("Trim", (width, 0.03, 0.05), (x, h + 0.01, z - ROW_DEPTH / 2 + 0.025))
             parts.box("Led", (width - 0.4, 0.015, 0.012), (x, h - 0.06, z - ROW_DEPTH / 2 - 0.006))
         low = h - ROW_RISE / 2
-        parts.box("Carpet", (A * 2, low + 0.1, ROW_DEPTH / 2), (0, low / 2 - 0.05, z - ROW_DEPTH / 4))
-        parts.box("Carpet", (A * 2, h + 0.1, ROW_DEPTH / 2), (0, h / 2 - 0.05, z + ROW_DEPTH / 4))
+        parts.box("Aisle", (A * 2, low + 0.1, ROW_DEPTH / 2), (0, low / 2 - 0.05, z - ROW_DEPTH / 4))
+        parts.box("Aisle", (A * 2, h + 0.1, ROW_DEPTH / 2), (0, h / 2 - 0.05, z + ROW_DEPTH / 4))
         parts.box("Led", (A * 2 - 0.2, 0.015, 0.012), (0, low - 0.05, z - ROW_DEPTH / 2 - 0.006))
         parts.box("Led", (A * 2 - 0.2, 0.015, 0.012), (0, h - 0.05, z - 0.006))
     back_depth = BACK - (row_z(len(ROWS) - 1) + ROW_DEPTH / 2)
@@ -313,17 +345,35 @@ def build_room():
     parts.box("Booth", (1.2, 0.5, 0.02), (0, HEIGHT - 1.8, BACK - 0.01))
     parts.box("Ceiling", (W * 2 + 0.4, 0.2, length + 0.4), (0, HEIGHT + 0.1, mid_z))
 
+    for x in [-W + 0.6 + i * 1.2 for i in range(int(W * 2 / 1.2))]:
+        parts.box("CeilingGrid", (0.04, 0.03, length), (x, HEIGHT - 0.015, mid_z))
+    zc = FRONT + 0.6
+    while zc < BACK:
+        parts.box("CeilingGrid", (W * 2, 0.03, 0.04), (0, HEIGHT - 0.015, zc))
+        zc += 1.2
+    for x in (-2.4, 2.4):
+        for zv in (6.6, 15.0):
+            parts.box("Vent", (1.1, 0.02, 0.5), (x, HEIGHT - 0.02, zv))
+    for x in DOWNLIGHT_X:
+        for zd in DOWNLIGHT_Z:
+            parts.cylinder("Downlight", 0.14, 0.02, (x, HEIGHT - 0.02, zd), 20)
+
     z = FRONT + 3.0
     sconces = []
     while z + 2.0 < BACK - 0.5:
-        base = floor_at(z + 1.0) + 1.3
-        top = HEIGHT - 1.2
+        base = floor_at(z + 1.0) + 1.25
+        top = HEIGHT - 0.9
+        mid = base + (top - base) * 0.5
         for side in (-1, 1):
-            parts.box("Panel" if side < 0 else "PanelCut", (0.08, top - base, 1.7), (side * (W - 0.04), (base + top) / 2, z + 1.0))
-            sconce_z = z + 2.05
-            sconce_y = floor_at(sconce_z) + 3.4
-            parts.box("Sconce" if side < 0 else "SconceCut", (0.1, 0.34, 0.16), (side * (W - 0.05), sconce_y, sconce_z))
-            sconces.append((side, sconce_y, sconce_z))
+            cut = "" if side < 0 else "Cut"
+            x = side * (W - 0.05)
+            parts.box("Panel" + cut, (0.1, mid - base - 0.04, 1.84), (x, (base + mid) / 2 - 0.02, z + 1.0))
+            parts.box("Panel" + cut, (0.1, top - mid - 0.04, 1.84), (x, (mid + top) / 2 + 0.02, z + 1.0))
+            edge_z = z + 2.07
+            parts.box("Speaker" + cut, (0.26, 0.46, 0.34), (side * (W - 0.13), mid + 0.6, edge_z))
+            sconce_y = floor_at(edge_z) + 2.5
+            parts.box("Sconce" + cut, (0.1, 0.3, 0.14), (side * (W - 0.05), sconce_y, edge_z))
+            sconces.append((side, sconce_y, edge_z))
         z += 2.3
 
     for side in (-1, 1):
@@ -351,7 +401,7 @@ def build_room():
         for side in (-1, 1):
             curve = bpy.data.curves.new(f"Letter{row}{side}", "FONT")
             curve.body = row
-            curve.size = 0.32
+            curve.size = 0.2
             curve.align_x = "CENTER"
             curve.align_y = "CENTER"
             curve.extrude = 0.004
@@ -362,10 +412,11 @@ def build_room():
             select([obj])
             bpy.ops.object.convert(target="MESH")
 
-    bevels = {"Carpet": 0.01, "Stage": 0.01, "Panel": 0.012, "PanelCut": 0.012, "Trim": 0.008}
+    bevels = {"Carpet": 0.01, "Aisle": 0.01, "Stage": 0.01, "Panel": (0.03, 3), "PanelCut": (0.03, 3), "Speaker": 0.02, "SpeakerCut": 0.02, "Trim": 0.008}
     objects = parts.build(mats, bevels)
     letters = [o for o in bpy.context.scene.objects if o.name.startswith("Letter")]
     room = join(objects + letters, "Room")
+    smooth(room, 0.6)
 
     screen_parts = Parts()
     screen_parts.grid("Screen", 48, 1, lambda u, v: (
@@ -402,8 +453,8 @@ def room_lights(sconces):
     for side, y, z in sconces:
         light("SPOT", "SconceUp", (side * (HALF_WIDTH - 0.15), y + 0.15, z), 160, 0xFFC890, target=(side * (HALF_WIDTH - 0.15), y + 3, z), spot=70, radius=0.05)
         light("SPOT", "SconceDown", (side * (HALF_WIDTH - 0.15), y - 0.15, z), 120, 0xFFC890, target=(side * (HALF_WIDTH - 0.15), y - 3, z), spot=60, radius=0.05)
-    for x in (-4.5, 0.0, 4.5):
-        for z in (4.0, 9.0, 13.5, 18.0):
+    for x in DOWNLIGHT_X:
+        for z in DOWNLIGHT_Z:
             light("SPOT", "Downlight", (x, HEIGHT - 0.05, z), 900, 0xFFDDB8, target=(x, 0, z), spot=55, radius=0.12)
     wash = light("AREA", "ScreenWash", (0, s["bottom"] + s["height"] / 2, s["z"] + 0.4), 1800, 0xFFF1DE, target=(0, 1.5, 12))
     wash.data.size = s["width"] * 0.8
@@ -413,7 +464,7 @@ def separate_cutaway(room):
     select([room])
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="DESELECT")
-    for name in ("Ceiling", "CutawayWall", "Booth", "PanelCut", "SconceCut"):
+    for name in ("Ceiling", "CeilingGrid", "Vent", "Downlight", "CutawayWall", "Booth", "PanelCut", "SconceCut", "SpeakerCut"):
         room.active_material_index = room.material_slots.find(name)
         bpy.ops.object.material_slot_select()
     bpy.ops.mesh.separate(type="SELECTED")

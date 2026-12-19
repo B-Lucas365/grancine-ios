@@ -13,7 +13,10 @@ struct SeatLegend: View {
 
     private func item(_ title: String, _ state: SeatMap.State) -> some View {
         HStack(spacing: 5) {
-            Circle().fill(Color(uiColor: SeatInstances.palette[state]!)).frame(width: 8, height: 8)
+            Circle()
+                .fill(Color(uiColor: SeatInstances.palette[state]!))
+                .overlay(Circle().strokeBorder(.white.opacity(state == .occupied ? 0.35 : 0), lineWidth: 1))
+                .frame(width: 9, height: 9)
             Text(title)
         }
     }

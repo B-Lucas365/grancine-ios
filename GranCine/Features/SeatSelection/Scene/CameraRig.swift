@@ -19,26 +19,32 @@ final class CameraRig {
     }
 
     struct Orbit {
-        var yaw: Float = 0.45
-        var pitch: Float = 0.62
-        var distance: Float = 56
-        let target: SIMD3<Float> = [-0.4, -4.6, 9.6]
-        let fieldOfView: Float = 32
+        var yaw: Float = 0
+        var pitch: Float = 0.6
+        var distance: Float = 14.5
+        let target: SIMD3<Float> = [0, 0.6, 8.6]
+        let fieldOfView: Float = 62
 
         var pose: Pose {
             let direction = SIMD3<Float>(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-            return Pose(eye: target + direction * distance, target: target, fieldOfView: fieldOfView)
+            let eye = simd_clamp(target + direction * distance, [-7.2, 2.5, 4], [7.2, 7.5, 20.9])
+            return Pose(eye: eye, target: target, fieldOfView: fieldOfView)
         }
     }
+
+    static let overhead = Pose(eye: [0, 33, 11.2], target: [0, 0.5, 9.4], fieldOfView: 33)
 
     let entity = Entity()
     private(set) var pose: Pose
     var orbit = Orbit()
     private var gestureStart: Orbit?
+    private var seatPose: Pose?
+    private var look = SIMD2<Float>.zero
+    private var lookStart: SIMD2<Float>?
     private var animation: Task<Void, Never>?
 
     init() {
-        pose = Orbit(yaw: 0, pitch: 1.35, distance: 46).pose
+        pose = Orbit(yaw: 0, pitch: 0.95, distance: 13).pose
         var camera = PerspectiveCameraComponent(near: 0.05, far: 200, fieldOfViewInDegrees: pose.fieldOfView)
         camera.fieldOfViewOrientation = .horizontal
         entity.components.set(camera)
@@ -65,14 +71,34 @@ final class CameraRig {
     }
 
     func showMap(duration: Double = 1.1) {
+        seatPose = nil
         move(to: orbit.pose, duration: duration)
+    }
+
+    func showSeat(_ pose: Pose, duration: Double) {
+        seatPose = pose
+        look = .zero
+        move(to: pose, duration: duration)
+    }
+
+    func lookAround(by translation: CGSize) {
+        guard let base = seatPose else { return }
+        let start = lookStart ?? look
+        lookStart = start
+        look.x = max(-0.75, min(0.75, start.x + Float(translation.width) / 320))
+        look.y = max(-0.4, min(0.3, start.y + Float(translation.height) / 420))
+        animation?.cancel()
+        let direction = base.target - base.eye
+        let right = simd_normalize(simd_cross(direction, [0, 1, 0]))
+        let turned = simd_quatf(angle: look.x, axis: [0, 1, 0]).act(simd_quatf(angle: look.y, axis: right).act(direction))
+        apply(Pose(eye: base.eye, target: base.eye + turned, fieldOfView: base.fieldOfView))
     }
 
     func dragMap(by translation: CGSize) {
         let start = gestureStart ?? orbit
         gestureStart = start
-        orbit.yaw = max(-1.0, min(1.0, start.yaw - Float(translation.width) / 360))
-        orbit.pitch = max(0.3, min(1.3, start.pitch + Float(translation.height) / 460))
+        orbit.yaw = max(-0.55, min(0.55, start.yaw - Float(translation.width) / 420))
+        orbit.pitch = max(0.28, min(0.95, start.pitch + Float(translation.height) / 520))
         animation?.cancel()
         apply(orbit.pose)
     }
@@ -80,13 +106,14 @@ final class CameraRig {
     func zoomMap(by scale: CGFloat) {
         let start = gestureStart ?? orbit
         gestureStart = start
-        orbit.distance = max(20, min(56, start.distance / Float(scale)))
+        orbit.distance = max(6, min(15, start.distance / Float(scale)))
         animation?.cancel()
         apply(orbit.pose)
     }
 
     func endGesture() {
         gestureStart = nil
+        lookStart = nil
     }
 
     func ray(through point: CGPoint, in size: CGSize) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {

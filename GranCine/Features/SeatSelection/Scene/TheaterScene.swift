@@ -8,12 +8,14 @@ final class TheaterScene {
 
     private var seats: SeatInstances?
     private var roomModels: [ModelEntity] = []
-    private var cutaway: Entity?
     private var roomTexture: TextureResource?
+    private var cutaway: Entity?
+    private let focusHolder = Entity()
     private let focusSeat = ModelEntity()
     private let focusRing = ModelEntity()
     private let sightLine = ModelEntity()
     private var brightness: Float = 1
+    private var natural = false
 
     func load(film: Film, showtime: Showtime) async throws {
         async let roomEntity = Entity(contentsOf: Self.resource("Room", "usdz"))
@@ -24,47 +26,55 @@ final class TheaterScene {
         let room = try await roomEntity
         let texture = try await roomTexture
         self.roomTexture = texture
-        roomModels = Self.models(in: room.findEntity(named: "Room")) + Self.models(in: room.findEntity(named: "Cutaway"))
         cutaway = room.findEntity(named: "Cutaway")
+        roomModels = Self.models(in: room.findEntity(named: "Room")) + Self.models(in: cutaway)
         applyRoomMaterial()
         if let screen = Self.models(in: room.findEntity(named: "Screen")).first {
             screen.model?.materials = [await marquee(film: film, showtime: showtime)]
         }
         root.addChild(room)
 
-        guard let seatMesh = Self.models(in: try await seatEntity).first?.model?.mesh else {
+        let seatRoot = try await seatEntity
+        guard let seatModel = Self.models(in: seatRoot).first, let seatMesh = seatModel.model?.mesh else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let instances = SeatInstances(mesh: seatMesh, texture: try await seatTexture)
+        let base = seatModel.transformMatrix(relativeTo: seatRoot)
+        let instances = SeatInstances(mesh: seatMesh, texture: try await seatTexture, base: base)
         seats = instances
         root.addChild(instances.root)
 
         focusSeat.model = ModelComponent(mesh: seatMesh, materials: [instances.material(for: .selected, brightness: 1)])
-        focusSeat.isEnabled = false
+        focusSeat.transform = Transform(matrix: base)
+        focusHolder.addChild(focusSeat)
+        focusHolder.isEnabled = false
         focusRing.model = ModelComponent(mesh: Self.ring(inner: 0.46, outer: 0.56), materials: [Self.glow(alpha: 0.9)])
         focusRing.isEnabled = false
         sightLine.model = ModelComponent(mesh: .generateBox(width: 0.03, height: 0.03, depth: 1), materials: [Self.glow(alpha: 0.55)])
         sightLine.isEnabled = false
-        for entity in [focusSeat, focusRing, sightLine] { root.addChild(entity) }
+        for entity in [focusHolder, focusRing, sightLine] { root.addChild(entity) }
         root.addChild(camera.entity)
     }
 
-    func refresh(_ map: SeatMap, focused: String?, showsSightLine: Bool) {
+    func refresh(_ map: SeatMap, focused: String?, seatView: Bool) {
         seats?.update(map, excluding: focused)
-        guard let focused, let seat = map.layout.seat(focused) else {
-            [focusSeat, focusRing, sightLine].forEach { $0.isEnabled = false }
+        if natural != seatView {
+            natural = seatView
+            seats?.setAppearance(natural: natural, brightness: brightness)
+        }
+        guard let focused, let seat = map.layout.seat(focused), !seatView else {
+            [focusHolder, focusRing, sightLine].forEach { $0.isEnabled = false }
             return
         }
         let state = map.state(of: focused)
         focusSeat.model?.materials = [seats!.material(for: state, brightness: brightness)]
-        focusSeat.isEnabled = true
+        focusHolder.isEnabled = true
         focusRing.isEnabled = true
         focusRing.position = seat.position + [0, 0.02, 0]
-        pop(focusSeat, at: seat.position)
+        pop(focusHolder, at: seat.position)
 
         let eye = seat.position + [0, 1.1, 0]
         let screen = map.layout.screen.center
-        sightLine.isEnabled = showsSightLine
+        sightLine.isEnabled = true
         sightLine.transform = CameraRig.look(from: (eye + screen) / 2, at: screen)
         sightLine.scale = [1, 1, simd_distance(eye, screen)]
     }
@@ -76,26 +86,32 @@ final class TheaterScene {
     func setHouseLights(on: Bool) {
         brightness = on ? 1 : 0.38
         applyRoomMaterial()
-        seats?.setBrightness(brightness)
+        seats?.setAppearance(natural: natural, brightness: brightness)
     }
 
     func seat(at point: CGPoint, in size: CGSize, layout: TheaterLayout) -> String? {
         let ray = camera.ray(through: point, in: size)
         var best: (id: String, t: Float)?
         for seat in layout.seats {
-            let center = seat.position + [0, 0.6, 0.05]
-            let toCenter = center - ray.origin
-            let t = simd_dot(toCenter, ray.direction)
-            guard t > 0 else { continue }
-            let miss = simd_length(toCenter - ray.direction * t)
-            if miss < 0.5, t < (best?.t ?? .infinity) {
+            let low = seat.position + [-0.46, 0, -0.4]
+            let high = seat.position + [0.46, 1.25, 0.44]
+            if let t = Self.hit(ray.origin, ray.direction, low, high), t < (best?.t ?? .infinity) {
                 best = (seat.id, t)
             }
         }
         return best?.id
     }
 
-    private func pop(_ entity: ModelEntity, at position: SIMD3<Float>) {
+    private static func hit(_ origin: SIMD3<Float>, _ direction: SIMD3<Float>, _ low: SIMD3<Float>, _ high: SIMD3<Float>) -> Float? {
+        let inverse = 1 / direction
+        let a = (low - origin) * inverse
+        let b = (high - origin) * inverse
+        let near = simd_reduce_max(simd_min(a, b))
+        let far = simd_reduce_min(simd_max(a, b))
+        return far >= max(near, 0) ? near : nil
+    }
+
+    private func pop(_ entity: Entity, at position: SIMD3<Float>) {
         entity.transform = Transform(scale: [1.12, 1.12, 1.12], translation: position + [0, 0.12, 0])
         entity.move(to: Transform(translation: position), relativeTo: root, duration: 0.35, timingFunction: .easeOut)
     }

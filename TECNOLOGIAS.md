@@ -37,4 +37,5 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 | Blender (script Python) | Gera a sala, as poltronas e a luz pré-calculada de forma reproduzível (`Tools/TheaterGenerator/build.sh`) |
 | Iluminação pré-calculada | Sombras e luzes viram textura; em tempo real só há material sem luz, o que poupa GPU e bateria |
 | Instancing (`MeshInstancesComponent`) | 120 poltronas em 3 chamadas de desenho (livre, ocupada, selecionada) |
-| Toque por raio | Calcula a poltrona tocada sem 120 colisores |
+| Toque por raio | Cada poltrona tem uma caixa do tamanho real; o raio do dedo escolhe a primeira que atinge, sem 120 colisores |
+| Planta 2D em SwiftUI | Alternativa leve e acessível ao 3D; com ela aberta a cena 3D é desligada |

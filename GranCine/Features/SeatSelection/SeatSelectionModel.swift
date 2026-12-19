@@ -6,6 +6,7 @@ import Observation
 final class SeatSelectionModel {
     enum Mode: Equatable { case map, seatView(String) }
     enum Phase: Equatable { case loading, ready, failed }
+    enum Presentation: Hashable { case room, plan }
 
     let film: Film
     let showtime: Showtime
@@ -14,6 +15,9 @@ final class SeatSelectionModel {
     private(set) var phase: Phase = .loading
     private(set) var map: SeatMap?
     private(set) var mode: Mode = .map
+    private(set) var presentation: Presentation = .room
+    private(set) var requestedPresentation: Presentation = .room
+    private var transition: Task<Void, Never>?
     private(set) var focused: String?
     private(set) var houseLightsOn = true
     private(set) var feedback = 0
@@ -38,8 +42,7 @@ final class SeatSelectionModel {
             try await scene.load(film: film, showtime: showtime)
             refresh()
             phase = .ready
-            scene.setCutawayVisible(false)
-            scene.camera.showMap(duration: 1.6)
+            scene.camera.showMap(duration: 1.4)
             #if DEBUG
             applyDebugLaunch()
             #endif
@@ -50,6 +53,11 @@ final class SeatSelectionModel {
 
     func tap(at point: CGPoint, in size: CGSize) {
         guard mode == .map, let map, let id = scene.seat(at: point, in: size, layout: map.layout) else { return }
+        choose(id)
+    }
+
+    func choose(_ id: String) {
+        guard let map else { return }
         guard map.state(of: id) != .occupied else {
             rejection += 1
             return
@@ -73,11 +81,17 @@ final class SeatSelectionModel {
 
     func showSeatView(_ id: String) {
         guard let seat = map?.layout.seat(id) else { return }
+        if requestedPresentation == .plan {
+            transition?.cancel()
+            requestedPresentation = .room
+            presentation = .room
+            scene.root.isEnabled = true
+            scene.setCutawayVisible(true)
+        }
         focused = id
         mode = .seatView(id)
-        scene.setCutawayVisible(true)
         refresh()
-        scene.camera.move(to: seatViewPose(for: seat), duration: 1.4)
+        scene.camera.showSeat(seatViewPose(for: seat), duration: 1.4)
     }
 
     func step(_ offset: Int) {
@@ -86,7 +100,7 @@ final class SeatSelectionModel {
         mode = .seatView(next.id)
         feedback += 1
         refresh()
-        scene.camera.move(to: seatViewPose(for: next), duration: 0.45)
+        scene.camera.showSeat(seatViewPose(for: next), duration: 0.45)
     }
 
     func confirmSeatView() {
@@ -100,9 +114,37 @@ final class SeatSelectionModel {
         mode = .map
         refresh()
         scene.camera.showMap()
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            if mode == .map { scene.setCutawayVisible(false) }
+    }
+
+    func setPresentation(_ target: Presentation) {
+        guard requestedPresentation != target else { return }
+        requestedPresentation = target
+        feedback += 1
+        transition?.cancel()
+        if target == .plan {
+            if mode != .map {
+                mode = .map
+                refresh()
+            }
+            scene.setCutawayVisible(false)
+            scene.camera.move(to: CameraRig.overhead, duration: 0.9)
+            transition = Task {
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled else { return }
+                presentation = .plan
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled else { return }
+                scene.root.isEnabled = false
+            }
+        } else {
+            scene.root.isEnabled = true
+            presentation = .room
+            scene.camera.showMap(duration: 1.0)
+            transition = Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled else { return }
+                scene.setCutawayVisible(true)
+            }
         }
     }
 
@@ -121,21 +163,23 @@ final class SeatSelectionModel {
     private func applyDebugLaunch() {
         let args = CommandLine.arguments
         guard let i = args.firstIndex(of: "-seat"), args.indices.contains(i + 1), let map else { return }
-        let id = map.layout.seats.map(\.id).first { $0.hasPrefix("F") && map.state(of: $0) == .available } ?? "F6"
+        let id = ["F6", "F7", "F5", "F8", "G6", "G7"].first { map.state(of: $0) == .available } ?? "F6"
         map.select(id)
         focused = id
         refresh()
         if args[i + 1] == "view" { showSeatView(id) }
+        if args[i + 1] == "plan" { setPresentation(.plan) }
     }
     #endif
 
     private func seatViewPose(for seat: TheaterLayout.Seat) -> CameraRig.Pose {
         let screen = map?.layout.screen.center ?? [0, 4.5, -0.8]
-        return CameraRig.Pose(eye: seat.position + [0, 1.12, 0.12], target: [screen.x * 0.5, screen.y - 2.4, screen.z], fieldOfView: 72)
+        let eye = seat.position + [0, 1.2, 0.16]
+        return CameraRig.Pose(eye: eye, target: [screen.x, eye.y - 2.4, screen.z], fieldOfView: 56)
     }
 
     private func refresh() {
         guard let map else { return }
-        scene.refresh(map, focused: focused, showsSightLine: mode == .map)
+        scene.refresh(map, focused: focused, seatView: mode != .map)
     }
 }

@@ -29,6 +29,7 @@ targets:
         UIUserInterfaceStyle: Dark
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.lucasrenan.grancine
+        PRODUCT_BUNDLE_IDENTIFIER: dev.grancine
+        DEVELOPMENT_TEAM: QK36L38KTK
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
