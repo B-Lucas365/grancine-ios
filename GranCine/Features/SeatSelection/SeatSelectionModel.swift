@@ -16,7 +16,6 @@ final class SeatSelectionModel {
     private(set) var map: SeatMap?
     private(set) var mode: Mode = .map
     private(set) var presentation: Presentation = .room
-    private(set) var requestedPresentation: Presentation = .room
     private var transition: Task<Void, Never>?
     private(set) var focused: String?
     private(set) var houseLightsOn = true
@@ -81,11 +80,9 @@ final class SeatSelectionModel {
 
     func showSeatView(_ id: String) {
         guard let seat = map?.layout.seat(id) else { return }
-        if requestedPresentation == .plan {
+        if presentation == .plan {
             transition?.cancel()
-            requestedPresentation = .room
             presentation = .room
-            scene.root.isEnabled = true
             scene.setCutawayVisible(true)
         }
         focused = id
@@ -117,8 +114,8 @@ final class SeatSelectionModel {
     }
 
     func setPresentation(_ target: Presentation) {
-        guard requestedPresentation != target else { return }
-        requestedPresentation = target
+        guard presentation != target else { return }
+        presentation = target
         feedback += 1
         transition?.cancel()
         if target == .plan {
@@ -127,18 +124,8 @@ final class SeatSelectionModel {
                 refresh()
             }
             scene.setCutawayVisible(false)
-            scene.camera.move(to: CameraRig.overhead, duration: 0.9)
-            transition = Task {
-                try? await Task.sleep(for: .milliseconds(700))
-                guard !Task.isCancelled else { return }
-                presentation = .plan
-                try? await Task.sleep(for: .milliseconds(500))
-                guard !Task.isCancelled else { return }
-                scene.root.isEnabled = false
-            }
+            scene.camera.move(to: CameraRig.overhead, duration: 1.0)
         } else {
-            scene.root.isEnabled = true
-            presentation = .room
             scene.camera.showMap(duration: 1.0)
             transition = Task {
                 try? await Task.sleep(for: .milliseconds(450))

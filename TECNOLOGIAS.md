@@ -38,4 +38,4 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 | Iluminação pré-calculada | Sombras e luzes viram textura; em tempo real só há material sem luz, o que poupa GPU e bateria |
 | Instancing (`MeshInstancesComponent`) | 120 poltronas em 3 chamadas de desenho (livre, ocupada, selecionada) |
 | Toque por raio | Cada poltrona tem uma caixa do tamanho real; o raio do dedo escolhe a primeira que atinge, sem 120 colisores |
-| Planta 2D em SwiftUI | Alternativa leve e acessível ao 3D; com ela aberta a cena 3D é desligada |
+| Vista 2D | A própria sala vista de cima, com a câmera animada entre os modos; o toque escolhe a poltrona do mesmo jeito |

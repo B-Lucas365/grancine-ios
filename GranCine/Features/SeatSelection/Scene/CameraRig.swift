@@ -32,7 +32,7 @@ final class CameraRig {
         }
     }
 
-    static let overhead = Pose(eye: [0, 33, 11.2], target: [0, 0.5, 9.4], fieldOfView: 33)
+    static let overhead = Pose(eye: [0, 33, 16.6], target: [0, 0.5, 14.8], fieldOfView: 38)
 
     let entity = Entity()
     private(set) var pose: Pose
