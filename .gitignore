@@ -5,3 +5,5 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .env*
+Config/Secrets.xcconfig
+GranCine/Info.plist

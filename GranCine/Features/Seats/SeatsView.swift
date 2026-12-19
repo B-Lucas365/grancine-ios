@@ -4,12 +4,12 @@ import SwiftUI
 struct SeatsView: View {
     let film: Film
     let showtime: Showtime
+    private let occupied: Set<String>
 
     @Environment(Checkout.self) private var checkout
     @State private var theater = TheaterController()
-    private let occupied: Set<String>
     @State private var focused: String?
-    @State private var feedback = 0
+    @State private var tapped = 0
     @State private var denied = 0
 
     init(film: Film, showtime: Showtime) {
@@ -19,38 +19,60 @@ struct SeatsView: View {
     }
 
     var body: some View {
-        ZStack {
-            Theme.ink.ignoresSafeArea()
-            RealityView { content in
-                content.camera = .virtual
-                let room = await theater.build(film: film, showtime: showtime, occupied: occupied, selected: checkout.seats)
-                content.add(room)
-                theater.start()
-            }
-            .ignoresSafeArea()
-            .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { value in tap(value.entity.name) })
-            .simultaneousGesture(DragGesture(minimumDistance: 8)
-                .onChanged { theater.orbit(translation: $0.translation) }
-                .onEnded { _ in theater.endGestures() })
-            .simultaneousGesture(MagnifyGesture()
-                .onChanged { theater.zoom(scale: $0.magnification) }
-                .onEnded { _ in theater.endGestures() })
-            .opacity(theater.isReady ? 1 : 0)
-            .animation(.easeOut(duration: 0.6), value: theater.isReady)
-
-            if !theater.isReady { ProgressView().controlSize(.large) }
+        RealityView { content in
+            content.camera = .virtual
+            let room = await theater.build(film: film, showtime: showtime, occupied: occupied, selected: checkout.seats)
+            content.add(room)
+            theater.start()
         }
-        .safeAreaInset(edge: .top) { header }
-        .safeAreaInset(edge: .bottom) { panel }
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .gesture(SpatialTapGesture().targetedToAnyEntity().onEnded { tap($0.entity.name) })
+        .simultaneousGesture(DragGesture(minimumDistance: 6)
+            .onChanged { theater.orbit(translation: $0.translation) }
+            .onEnded { _ in theater.endGestures() })
+        .simultaneousGesture(MagnifyGesture()
+            .onChanged { theater.zoom(scale: $0.magnification) }
+            .onEnded { _ in theater.endGestures() })
+        .background(.black)
+        .ignoresSafeArea()
+        .opacity(theater.isReady ? 1 : 0)
+        .overlay { if !theater.isReady { ProgressView().controlSize(.large) } }
+        .animation(.easeOut(duration: 0.8), value: theater.isReady)
+        .safeAreaBar(edge: .top) { legend }
+        .safeAreaBar(edge: .bottom) { bottomBar }
+        .navigationTitle(film.title)
+        .navigationSubtitle("\(showtime.dayLabel) · \(showtime.time) · Sala \(showtime.room)")
         .navigationBarTitleDisplayMode(.inline)
-        .sensoryFeedback(.selection, trigger: feedback)
-        .sensoryFeedback(.error, trigger: denied)
-        .onAppear {
-            checkout.start(film: film, showtime: showtime)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Text("\(showtime.format) · \(TheaterLayout.seats.count - occupied.count) lugares livres")
+                    Button("Visão geral da sala", systemImage: "square.grid.3x3.topleft.filled") { theater.go(to: .overview) }
+                    if let id = focused {
+                        Button("Ver da poltrona \(id)", systemImage: "eye") { theater.go(to: .pov(id), duration: 1.6) }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                }
+            }
         }
+        .sensoryFeedback(.selection, trigger: tapped)
+        .sensoryFeedback(.error, trigger: denied)
+        .onAppear { checkout.start(film: film, showtime: showtime) }
+        #if DEBUG
+        .task {
+            let args = CommandLine.arguments
+            guard let i = args.firstIndex(of: "-seat"), args.indices.contains(i + 1) else { return }
+            try? await Task.sleep(for: .seconds(4))
+            let free = TheaterLayout.seats.map(\.id).filter { !occupied.contains($0) }
+            free.filter { $0.hasPrefix("F") }.prefix(2).forEach(tap)
+            if args[i + 1] == "pov", let id = focused {
+                try? await Task.sleep(for: .seconds(1))
+                theater.go(to: .pov(id), duration: 1.6)
+            }
+        }
+        #endif
     }
-
 
     private func tap(_ id: String) {
         guard TheaterLayout.seatByID[id] != nil, !occupied.contains(id) else { denied += 1; return }
@@ -64,101 +86,116 @@ struct SeatsView: View {
             theater.setSeat(id, selected: true)
             focused = id
         }
-        feedback += 1
+        tapped += 1
     }
 
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(film.title).font(.headline).lineLimit(1)
-                Text("\(showtime.time) · Sala \(showtime.room) · \(showtime.format)")
-                    .font(.caption)
-                    .foregroundStyle(Theme.muted)
-            }
-            Spacer()
-            legend
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-        .padding(.horizontal, 12)
+    private func remove(_ id: String) {
+        checkout.seats.removeAll { $0 == id }
+        theater.setSeat(id, selected: false)
+        if focused == id { focused = checkout.seats.last }
+        tapped += 1
     }
 
     private var legend: some View {
-        HStack(spacing: 10) {
-            dot(Color(hex: 0x8E1C26), "Livre")
-            dot(Color(hex: 0x3A3335), "Ocupada")
-            dot(Theme.accent, "Sua")
+        HStack(spacing: 14) {
+            legendItem("Livre", Color(hex: 0x8A1622))
+            legendItem("Ocupada", Color(hex: 0x4A4446))
+            legendItem("Sua", Theme.accent)
         }
-        .font(.caption2)
-        .foregroundStyle(Theme.muted)
+        .font(.caption.weight(.medium))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.top, 4)
     }
 
-    private func dot(_ color: Color, _ label: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(label)
+    private func legendItem(_ title: String, _ color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: "chair.fill").foregroundStyle(color)
         }
     }
 
-    private var panel: some View {
-        VStack(spacing: 12) {
-            if case .pov = theater.mode {
-                Button {
-                    theater.go(to: .overview)
-                } label: {
-                    Label("Voltar para a sala", systemImage: "arrow.uturn.backward")
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                }
-                .buttonStyle(.glass)
-            } else if let id = focused {
-                HStack {
-                    Text(label(id)).font(.subheadline.weight(.semibold))
-                    Spacer()
+    @ViewBuilder
+    private var bottomBar: some View {
+        GlassEffectContainer(spacing: 12) {
+            VStack(spacing: 12) {
+                if case .pov = theater.mode {
                     Button {
-                        theater.go(to: .pov(id), duration: 1.4)
+                        theater.go(to: .overview)
                     } label: {
-                        Label("Ver da poltrona", systemImage: "eye")
+                        Label("Voltar para a sala", systemImage: "arrow.down.right.and.arrow.up.left")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: 40)
                     }
                     .buttonStyle(.glass)
+                    .transition(.scale.combined(with: .opacity))
+                } else if let id = focused, let seat = TheaterLayout.seatByID[id] {
+                    Button {
+                        theater.go(to: .pov(id), duration: 1.6)
+                    } label: {
+                        Label("Ver a tela da fila \(seat.row), poltrona \(seat.number)", systemImage: "eye")
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: 40)
+                    }
+                    .buttonStyle(.glass)
+                    .transition(.scale.combined(with: .opacity))
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                Text("Toque numa poltrona para escolher. Arraste para girar a sala.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-            }
 
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(checkout.seats.isEmpty ? "Nenhuma poltrona" : checkout.seats.joined(separator: ", "))
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                    Text(checkout.ticketsTotal.brl)
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                        .contentTransition(.numericText())
+                VStack(alignment: .leading, spacing: 12) {
+                    if checkout.seats.isEmpty {
+                        Label("Toque numa poltrona para escolher. Arraste para girar e pince para aproximar.", systemImage: "hand.tap")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 8) {
+                                ForEach(checkout.seats, id: \.self) { id in
+                                    Button { remove(id) } label: {
+                                        HStack(spacing: 4) {
+                                            Text(id).font(.subheadline.weight(.semibold).monospacedDigit())
+                                            Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 32)
+                                        .background(Theme.accent.opacity(0.18), in: .capsule)
+                                        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.5)))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Remover poltrona \(id)")
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(checkout.ticketsTotal.brl)
+                                .font(.title3.weight(.bold).monospacedDigit())
+                                .contentTransition(.numericText())
+                            Text(checkout.seats.isEmpty ? "Nenhuma poltrona" : checkout.seats.count == 1 ? "1 ingresso · inteira" : "\(checkout.seats.count) ingressos · inteira")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {} label: {
+                            Text("Continuar").font(.headline).padding(.horizontal, 14).frame(minHeight: 44)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .disabled(checkout.seats.isEmpty)
+                    }
                 }
-                Spacer()
-                Button {} label: {
-                    Text("Continuar").font(.headline).padding(.horizontal, 12).frame(minHeight: 44)
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(checkout.seats.isEmpty)
+                .padding(16)
+                .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
             }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
         }
-        .padding(16)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
-        .padding(.horizontal, 12)
-        .animation(Theme.spring, value: focused)
-        .animation(Theme.spring, value: checkout.seats)
-        .animation(Theme.spring, value: theater.mode)
-    }
-
-    private func label(_ id: String) -> String {
-        guard let s = TheaterLayout.seatByID[id] else { return id }
-        return "Fila \(s.row) · Poltrona \(s.number)"
+        .animation(.smooth(duration: 0.35), value: focused)
+        .animation(.smooth(duration: 0.35), value: checkout.seats)
+        .animation(.smooth(duration: 0.35), value: theater.mode)
     }
 }

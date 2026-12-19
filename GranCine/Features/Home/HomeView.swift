@@ -1,134 +1,185 @@
 import SwiftUI
 
 struct HomeView: View {
-    let zoom: Namespace.ID
     @Environment(CatalogStore.self) private var catalog
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if let hero = catalog.films.first {
-                    HeroCard(film: hero, zoom: zoom)
+        Group {
+            switch catalog.state {
+            case .loading where catalog.nowPlaying.isEmpty:
+                ProgressView().controlSize(.large)
+            case .failed:
+                ContentUnavailableView {
+                    Label("Sem conexão", systemImage: "wifi.slash")
+                } description: {
+                    Text("Não foi possível carregar os filmes em cartaz.")
+                } actions: {
+                    Button("Tentar de novo") { Task { await catalog.load() } }
+                        .buttonStyle(.glassProminent)
                 }
-                if catalog.films.count > 1 {
-                    section("Em cartaz") {
-                        ScrollView(.horizontal) {
-                            LazyHStack(spacing: 14) {
-                                ForEach(catalog.films.dropFirst()) { film in
-                                    NavigationLink(value: Route.film(film)) {
-                                        PosterCard(film: film)
-                                            .matchedTransitionSource(id: film.id, in: zoom)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .scrollTransition(.interactive, axis: .horizontal) { content, phase in
-                                        content
-                                            .rotation3DEffect(.degrees(phase.value * -18), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-                                            .scaleEffect(1 - abs(phase.value) * 0.06)
-                                            .opacity(1 - abs(phase.value) * 0.25)
-                                    }
-                                }
-                            }
-                            .scrollTargetLayout()
-                            .padding(.horizontal, 20)
-                        }
-                        .scrollTargetBehavior(.viewAligned)
-                        .scrollIndicators(.hidden)
-                    }
-                }
-                if catalog.source == .offline {
-                    Label("Catálogo de demonstração (sem conexão com o TMDB)", systemImage: "wifi.slash")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 20)
-                }
-            }
-            .padding(.bottom, 40)
-        }
-        .background(Theme.ink)
-        .overlay {
-            if catalog.source == .loading { ProgressView().controlSize(.large) }
-        }
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text("GranCine")
-                    .font(.title3.weight(.heavy))
-                    .foregroundStyle(Theme.accent)
+            default:
+                content
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .toolbar(.hidden, for: .navigationBar)
     }
 
-    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title2.weight(.bold))
-                .padding(.horizontal, 20)
-            content()
+    private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                HeroCarousel(films: Array(catalog.nowPlaying.prefix(5)))
+                Shelf(title: "Em cartaz", subtitle: "Sessões a partir de hoje") {
+                    ForEach(catalog.nowPlaying.dropFirst(5)) { film in
+                        NavigationLink(value: Route.film(film)) {
+                            PosterView(film: film).frame(width: 132)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if !catalog.upcoming.isEmpty {
+                    Shelf(title: "Em breve", subtitle: "Estreias das próximas semanas") {
+                        ForEach(catalog.upcoming) { film in
+                            NavigationLink(value: Route.film(film)) {
+                                UpcomingCard(film: film)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 32)
         }
+        .ignoresSafeArea(edges: .top)
+        .scrollIndicators(.hidden)
     }
 }
 
-private struct HeroCard: View {
+private struct HeroCarousel: View {
+    let films: [Film]
+    @State private var page: String?
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(films) { film in
+                    HeroPage(film: film)
+                        .containerRelativeFrame(.horizontal)
+                        .id(film.id)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .frame(height: 600)
+        .overlay(alignment: .bottom) { indicator.padding(.bottom, 10) }
+        .visualEffect { content, proxy in
+            let y = proxy.frame(in: .scrollView(axis: .vertical)).minY
+            return content.offset(y: y > 0 ? -y : 0).scaleEffect(y > 0 ? 1 + y / 600 : 1, anchor: .bottom)
+        }
+        .task(id: page) {
+            try? await Task.sleep(for: .seconds(7))
+            guard !films.isEmpty else { return }
+            let i = films.firstIndex { $0.id == page } ?? 0
+            withAnimation(.smooth(duration: 0.8)) { page = films[(i + 1) % films.count].id }
+        }
+    }
+
+    private var indicator: some View {
+        HStack(spacing: 6) {
+            ForEach(films) { film in
+                Capsule()
+                    .fill(.white.opacity(film.id == (page ?? films.first?.id) ? 0.95 : 0.35))
+                    .frame(width: film.id == (page ?? films.first?.id) ? 18 : 6, height: 6)
+            }
+        }
+        .animation(.smooth, value: page)
+    }
+}
+
+private struct HeroPage: View {
     let film: Film
-    let zoom: Namespace.ID
 
     var body: some View {
         NavigationLink(value: Route.film(film)) {
-            ZStack(alignment: .bottomLeading) {
-                BackdropView(film: film)
-                    .frame(height: 460)
+            ZStack(alignment: .bottom) {
+                RemoteImage(url: film.backdropURL)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    .visualEffect { content, proxy in
-                        let y = proxy.frame(in: .scrollView).minY
-                        return content.offset(y: y > 0 ? -y * 0.5 : -y * 0.35)
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.35), location: 0),
+                    .init(color: .clear, location: 0.25),
+                    .init(color: .clear, location: 0.45),
+                    .init(color: .black.opacity(0.85), location: 0.8),
+                    .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+                VStack(spacing: 14) {
+                    TitleTreatment(film: film)
+                    HStack(spacing: 6) {
+                        if let c = film.certification { RatingBadge(rating: c) }
+                        Text(film.meta)
                     }
-                LinearGradient(colors: [.clear, .black.opacity(0.4), .black], startPoint: .top, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("EM DESTAQUE")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.5)
-                        .foregroundStyle(Theme.accent)
-                    Text(film.title)
-                        .font(.largeTitle.weight(.heavy))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                    Text(film.meta)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
-                    Label("Comprar ingresso", systemImage: "ticket.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.75))
+                    Label("Ingressos", systemImage: "ticket.fill")
                         .font(.headline)
-                        .padding(.horizontal, 18)
-                        .padding(.vertical, 12)
+                        .padding(.horizontal, 26)
+                        .frame(height: 48)
+                        .glassEffect(.regular.tint(Theme.accent.opacity(0.85)).interactive(), in: .capsule)
                         .foregroundStyle(.black)
-                        .background(Theme.accent, in: .capsule)
-                        .padding(.top, 6)
                 }
-                .padding(20)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 44)
             }
-            .frame(height: 460)
-            .clipped()
-            .matchedTransitionSource(id: film.id, in: zoom)
         }
         .buttonStyle(.plain)
     }
 }
 
-private struct PosterCard: View {
+private struct Shelf<Content: View>: View {
+    let title: String
+    let subtitle: String
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title2.weight(.bold))
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 20)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) { content() }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 20)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
+        }
+    }
+}
+
+private struct UpcomingCard: View {
     let film: Film
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PosterView(film: film)
-                .frame(width: 150)
-                .shadow(color: .black.opacity(0.5), radius: 12, y: 8)
-            Text(film.title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-            Text(film.genres.first ?? " ")
-                .font(.caption)
-                .foregroundStyle(Theme.muted)
+            RemoteImage(url: film.backdropURL)
+                .frame(width: 280, height: 158)
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.08)))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(film.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if let date = film.releaseDate {
+                    Text("Estreia \(date.formatted(.dateTime.day().month(.wide).locale(.ptBR)))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
-        .frame(width: 150)
-        .contentShape(.rect)
+        .frame(width: 280)
     }
 }

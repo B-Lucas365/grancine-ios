@@ -25,33 +25,69 @@ enum Route: Hashable {
     case seats(Film, Showtime)
 }
 
+@MainActor
+@Observable
+final class Router {
+    var path: [Route] = []
+}
+
 struct RootView: View {
     @Environment(CatalogStore.self) private var catalog
-    @State private var path: [Route] = []
-    @Namespace private var zoom
+    @State private var tab = "films"
+    @State private var filmsRouter = Router()
+    @State private var searchRouter = Router()
 
     var body: some View {
-        NavigationStack(path: $path) {
-            HomeView(zoom: zoom)
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .film(let film):
-                        FilmDetailView(film: film)
-                            .navigationTransition(.zoom(sourceID: film.id, in: zoom))
-                    case .seats(let film, let showtime):
-                        SeatsView(film: film, showtime: showtime)
-                    }
-                }
+        TabView(selection: $tab) {
+            Tab("Filmes", systemImage: "film.stack", value: "films") {
+                RoutedStack(router: filmsRouter) { HomeView() }
+            }
+            Tab("Ingressos", systemImage: "ticket", value: "tickets") {
+                NavigationStack { TicketsView() }
+            }
+            Tab("Buscar", systemImage: "magnifyingglass", value: "search", role: .search) {
+                RoutedStack(router: searchRouter) { SearchView() }
+            }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .task {
             await catalog.load()
             #if DEBUG
-            if let i = CommandLine.arguments.firstIndex(of: "-demo"), CommandLine.arguments.indices.contains(i + 1),
-               let film = catalog.films.first,
-               let show = Sessions.upcoming(for: film).sorted(by: { $0.key < $1.key }).first(where: { !$0.value.isEmpty })?.value.first {
-                path = CommandLine.arguments[i + 1] == "seats" ? [.film(film), .seats(film, show)] : [.film(film)]
-            }
+            openDemoRoute()
             #endif
         }
+    }
+
+    #if DEBUG
+    private func openDemoRoute() {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "-demo"), args.indices.contains(i + 1), let film = catalog.nowPlaying.first else { return }
+        switch args[i + 1] {
+        case "film": filmsRouter.path = [.film(film)]
+        case "seats":
+            if let show = Sessions.upcoming(for: film).first?.showtimes.first {
+                filmsRouter.path = [.film(film), .seats(film, show)]
+            }
+        default: break
+        }
+    }
+    #endif
+}
+
+struct RoutedStack<Root: View>: View {
+    @Bindable var router: Router
+    @ViewBuilder let root: () -> Root
+
+    var body: some View {
+        NavigationStack(path: $router.path) {
+            root()
+                .navigationDestination(for: Route.self) { route in
+                    switch route {
+                    case .film(let film): FilmDetailView(film: film)
+                    case .seats(let film, let showtime): SeatsView(film: film, showtime: showtime)
+                    }
+                }
+        }
+        .environment(router)
     }
 }
