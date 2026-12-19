@@ -6,10 +6,11 @@ struct HeroCarousel: View {
     var interval: Duration = .seconds(7)
 
     @State private var current: String?
+    @State private var isInteracting = false
 
     var body: some View {
         ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
+            HStack(spacing: 0) {
                 ForEach(films) { film in
                     HeroPage(film: film)
                         .containerRelativeFrame(.horizontal)
@@ -20,6 +21,9 @@ struct HeroCarousel: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $current)
+        .onScrollPhaseChange { _, phase in
+            isInteracting = phase != .idle
+        }
         .scrollIndicators(.hidden)
         .frame(height: height)
         .overlay(alignment: .bottom) {
@@ -32,12 +36,19 @@ struct HeroCarousel: View {
                 .offset(y: -pull)
                 .scaleEffect(1 + pull / height, anchor: .bottom)
         }
-        .task(id: current) { await advance() }
+        .onAppear { if current == nil { current = films.first?.id } }
+        .task(id: AdvanceKey(current: current, paused: isInteracting)) { await advance() }
+    }
+
+    private struct AdvanceKey: Equatable {
+        let current: String?
+        let paused: Bool
     }
 
     private func advance() async {
+        guard !isInteracting else { return }
         try? await Task.sleep(for: interval)
-        guard !Task.isCancelled, !films.isEmpty else { return }
+        guard !Task.isCancelled, !isInteracting, !films.isEmpty else { return }
         let index = films.firstIndex { $0.id == current } ?? 0
         withAnimation(.smooth(duration: 0.8)) {
             current = films[(index + 1) % films.count].id
@@ -51,8 +62,8 @@ private struct HeroPage: View {
     var body: some View {
         NavigationLink(value: Route.film(film)) {
             ZStack(alignment: .bottom) {
-                RemoteImage(url: film.backdropURL)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.clear
+                    .overlay { RemoteImage(url: film.backdropURL) }
                     .clipped()
                 LinearGradient(stops: [
                     .init(color: .black.opacity(0.35), location: 0),
