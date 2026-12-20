@@ -24,13 +24,22 @@ struct SeatSelectionView: View {
                 .onChanged { value in
                     if inSeatView {
                         model.scene.camera.lookAround(by: value.translation)
-                    } else if model.presentation == .room {
+                    } else if model.presentation == .plan {
+                        model.scene.camera.panOverhead(by: value.translation, viewWidth: proxy.size.width)
+                    } else {
                         model.scene.camera.dragMap(by: value.translation)
                     }
                 }
                 .onEnded { _ in model.scene.camera.endGesture() })
             .simultaneousGesture(MagnifyGesture()
-                .onChanged { value in if !inSeatView, model.presentation == .room { model.scene.camera.zoomMap(by: value.magnification) } }
+                .onChanged { value in
+                    guard !inSeatView else { return }
+                    if model.presentation == .plan {
+                        model.scene.camera.zoomOverhead(by: value.magnification)
+                    } else {
+                        model.scene.camera.zoomMap(by: value.magnification)
+                    }
+                }
                 .onEnded { _ in model.scene.camera.endGesture() })
         }
         .ignoresSafeArea()
@@ -49,7 +58,15 @@ struct SeatSelectionView: View {
                     if inSeatView, let seat = model.focusedSeat {
                         SeatViewPanel(model: model, seat: seat, state: map.state(of: seat.id))
                     } else {
-                        MapPanel(model: model, map: map)
+                        VStack(alignment: .trailing, spacing: 10) {
+                            if model.presentation == .plan {
+                                ZoomControl(camera: model.scene.camera)
+                                    .padding(.trailing, 14)
+                                    .transition(.scale(0.8, anchor: .trailing).combined(with: .opacity))
+                            }
+                            MapPanel(model: model, map: map)
+                        }
+                        .animation(.smooth, value: model.presentation)
                     }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -62,7 +79,7 @@ struct SeatSelectionView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(inSeatView ? .hidden : .visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
                     model.toggleHouseLights()
                 } label: {
@@ -70,20 +87,23 @@ struct SeatSelectionView: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .accessibilityLabel(model.houseLightsOn ? "Apagar as luzes da sala" : "Acender as luzes da sala")
-                .disabled(model.phase != .ready)
-            }
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                Picker("Visualização", selection: Binding(get: { model.presentation }, set: { model.setPresentation($0) })) {
-                    Image(systemName: "view.3d").accessibilityLabel("Sala em 3D").tag(SeatSelectionModel.Presentation.room)
-                    Image(systemName: "view.2d").accessibilityLabel("Vista de cima").tag(SeatSelectionModel.Presentation.plan)
+                Button {
+                    model.toggleNumbers()
+                } label: {
+                    Image(systemName: model.showsNumbers ? "number.square.fill" : "number.square")
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 104)
-                .disabled(model.phase != .ready)
+                .accessibilityLabel(model.showsNumbers ? "Ocultar numeração das poltronas" : "Mostrar numeração das poltronas")
+                Button {
+                    model.setPresentation(model.presentation == .room ? .plan : .room)
+                } label: {
+                    Image(systemName: model.presentation == .room ? "view.2d" : "view.3d")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(model.presentation == .room ? "Ver a sala de cima" : "Ver a sala em 3D")
             }
         }
-        .toolbar(.hidden, for: .tabBar)
+        .disabled(model.phase != .ready)
         .sensoryFeedback(.selection, trigger: model.feedback)
         .sensoryFeedback(.error, trigger: model.rejection)
         .task { await model.load() }

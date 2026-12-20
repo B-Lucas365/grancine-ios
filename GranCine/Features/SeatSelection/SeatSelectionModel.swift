@@ -19,6 +19,7 @@ final class SeatSelectionModel {
     private var transition: Task<Void, Never>?
     private(set) var focused: String?
     private(set) var houseLightsOn = true
+    private(set) var showsNumbers = false
     private(set) var feedback = 0
     private(set) var rejection = 0
 
@@ -124,7 +125,7 @@ final class SeatSelectionModel {
                 refresh()
             }
             scene.setCutawayVisible(false)
-            scene.camera.move(to: CameraRig.overhead, duration: 1.0)
+            scene.camera.showOverhead(duration: 1.0)
         } else {
             scene.camera.showMap(duration: 1.0)
             transition = Task {
@@ -141,6 +142,13 @@ final class SeatSelectionModel {
             Booking.Seat(id: $0.id, category: SeatCategory.of($0, in: map.layout))
         }
         return Booking(film: film, showtime: showtime, seats: seats)
+    }
+
+    func toggleNumbers() {
+        guard let map else { return }
+        showsNumbers.toggle()
+        scene.setNumbersVisible(showsNumbers, layout: map.layout)
+        feedback += 1
     }
 
     func toggleHouseLights() {
@@ -164,6 +172,8 @@ final class SeatSelectionModel {
         refresh()
         if args[i + 1] == "view" { showSeatView(id) }
         if args[i + 1] == "plan" { setPresentation(.plan) }
+        if args.contains("-numbers") { toggleNumbers() }
+        if args.contains("-zoom") { scene.camera.stepOverheadZoom(2.2) }
     }
     #endif
 

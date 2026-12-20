@@ -39,6 +39,9 @@ final class CameraRig {
     var orbit = Orbit()
     private var gestureStart: Orbit?
     private var seatPose: Pose?
+    private var overheadZoom: Float = 1
+    private var overheadPan = SIMD2<Float>.zero
+    private var overheadStart: (zoom: Float, pan: SIMD2<Float>)?
     private var look = SIMD2<Float>.zero
     private var lookStart: SIMD2<Float>?
     private var animation: Task<Void, Never>?
@@ -68,6 +71,50 @@ final class CameraRig {
                 try? await Task.sleep(for: .milliseconds(8))
             }
         }
+    }
+
+    private var overheadPose: Pose {
+        let offset = SIMD3<Float>(overheadPan.x, 0, overheadPan.y)
+        return Pose(eye: Self.overhead.eye + offset, target: Self.overhead.target + offset, fieldOfView: Self.overhead.fieldOfView / overheadZoom)
+    }
+
+    func showOverhead(duration: Double) {
+        seatPose = nil
+        overheadZoom = 1
+        overheadPan = .zero
+        move(to: overheadPose, duration: duration)
+    }
+
+    func zoomOverhead(by scale: CGFloat) {
+        let start = overheadStart ?? (overheadZoom, overheadPan)
+        overheadStart = start
+        overheadZoom = max(1, min(3.5, start.zoom * Float(scale)))
+        clampPan()
+        animation?.cancel()
+        apply(overheadPose)
+    }
+
+    func stepOverheadZoom(_ factor: Float) {
+        overheadZoom = max(1, min(3.5, overheadZoom * factor))
+        clampPan()
+        move(to: overheadPose, duration: 0.35)
+    }
+
+    func panOverhead(by translation: CGSize, viewWidth: CGFloat) {
+        guard overheadZoom > 1 else { return }
+        let start = overheadStart ?? (overheadZoom, overheadPan)
+        overheadStart = start
+        let height = Self.overhead.eye.y - Self.overhead.target.y
+        let metersPerPoint = 2 * height * tan(pose.fieldOfView * .pi / 360) / Float(viewWidth)
+        overheadPan = start.pan - SIMD2(Float(translation.width), Float(translation.height)) * metersPerPoint
+        clampPan()
+        animation?.cancel()
+        apply(overheadPose)
+    }
+
+    private func clampPan() {
+        let reach = 1 - 1 / overheadZoom
+        overheadPan = simd_clamp(overheadPan, SIMD2(-8, -11) * reach, SIMD2(8, 11) * reach)
     }
 
     func showMap(duration: Double = 1.1) {
@@ -114,6 +161,7 @@ final class CameraRig {
     func endGesture() {
         gestureStart = nil
         lookStart = nil
+        overheadStart = nil
     }
 
     func ray(through point: CGPoint, in size: CGSize) -> (origin: SIMD3<Float>, direction: SIMD3<Float>) {

@@ -14,6 +14,7 @@ final class TheaterScene {
     private let focusSeat = ModelEntity()
     private let focusRing = ModelEntity()
     private let sightLine = ModelEntity()
+    private let numbers = Entity()
     private var brightness: Float = 1
     private var natural = false
 
@@ -77,6 +78,39 @@ final class TheaterScene {
         sightLine.isEnabled = true
         sightLine.transform = CameraRig.look(from: (eye + screen) / 2, at: screen)
         sightLine.scale = [1, 1, simd_distance(eye, screen)]
+    }
+
+    func setNumbersVisible(_ visible: Bool, layout: TheaterLayout) {
+        if visible, numbers.children.isEmpty { buildNumbers(layout) }
+        if numbers.parent == nil { root.addChild(numbers) }
+        numbers.isEnabled = visible
+    }
+
+    private func buildNumbers(_ layout: TheaterLayout) {
+        let material = UnlitMaterial(color: .white, applyPostProcessToneMap: false)
+        var meshes: [Int: (mesh: MeshResource, center: SIMD3<Float>)] = [:]
+        let tilt = simd_quatf(angle: -.pi / 3, axis: [1, 0, 0])
+        for seat in layout.seats {
+            if meshes[seat.number] == nil {
+                let mesh = MeshResource.generateText(
+                    "\(seat.number)",
+                    extrusionDepth: 0.004,
+                    font: .systemFont(ofSize: 0.26, weight: .bold),
+                    containerFrame: .zero,
+                    alignment: .center,
+                    lineBreakMode: .byClipping
+                )
+                meshes[seat.number] = (mesh, mesh.bounds.center)
+            }
+            guard let entry = meshes[seat.number] else { continue }
+            let label = ModelEntity(mesh: entry.mesh, materials: [material])
+            label.position = -entry.center
+            let holder = Entity()
+            holder.orientation = tilt
+            holder.position = seat.position + [0, 1.36, 0.36]
+            holder.addChild(label)
+            numbers.addChild(holder)
+        }
     }
 
     func setCutawayVisible(_ visible: Bool) {
