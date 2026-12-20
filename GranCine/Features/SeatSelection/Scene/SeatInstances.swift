@@ -10,12 +10,12 @@ final class SeatInstances {
     private var groups: [SeatMap.State: ModelEntity] = [:]
     private let bounds = BoundingBox(min: [-9, -1, -2], max: [9, 6, 23])
 
-    static let fabric = UIColor(red: 0.40, green: 0.44, blue: 0.56, alpha: 1)
+    static let fabric = Theme.Seat.available
 
     static let palette: [SeatMap.State: UIColor] = [
-        .available: UIColor(red: 0.74, green: 0.77, blue: 0.84, alpha: 1),
-        .occupied: UIColor(red: 0.2, green: 0.21, blue: 0.24, alpha: 1),
-        .selected: UIColor(red: 0.95, green: 0.64, blue: 0.23, alpha: 1),
+        .available: Theme.Seat.available,
+        .occupied: Theme.Seat.occupied,
+        .selected: Theme.Seat.selected,
     ]
 
     init(mesh: MeshResource, texture: TextureResource, base: float4x4) {

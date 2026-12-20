@@ -1,20 +1,19 @@
 import SwiftUI
 
 struct AppTabView: View {
-    enum Section: Hashable { case films, tickets, search }
-
     @Environment(CatalogStore.self) private var catalog
-    @State private var section: Section = .films
+    @Environment(AppNavigation.self) private var navigation
     @State private var filmsRouter = Router()
     @State private var searchRouter = Router()
 
     var body: some View {
-        TabView(selection: $section) {
+        @Bindable var navigation = navigation
+        TabView(selection: $navigation.section) {
             Tab("Filmes", systemImage: "film.stack", value: .films) {
                 RoutedStack(router: filmsRouter) { HomeView() }
             }
             Tab("Ingressos", systemImage: "ticket", value: .tickets) {
-                NavigationStack { TicketsView() }
+                NavigationStack(path: $navigation.ticketsPath) { TicketsView() }
             }
             Tab("Buscar", systemImage: "magnifyingglass", value: .search, role: .search) {
                 RoutedStack(router: searchRouter) { SearchView() }
@@ -24,7 +23,7 @@ struct AppTabView: View {
         .task {
             await catalog.load()
             #if DEBUG
-            DebugLaunch.apply(to: filmsRouter, catalog: catalog)
+            DebugLaunch.apply(to: filmsRouter, catalog: catalog, navigation: navigation)
             #endif
         }
     }

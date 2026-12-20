@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct MapPanel: View {
+    @Environment(Router.self) private var router
     let model: SeatSelectionModel
     let map: SeatMap
 
@@ -42,7 +43,9 @@ struct MapPanel: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button {} label: {
+                Button {
+                    if let booking = model.makeBooking() { router.push(.concessions(booking)) }
+                } label: {
                     Text(map.selected.isEmpty ? "Comprar" : "Comprar \(map.total.brl)")
                         .font(.headline)
                         .padding(.horizontal, 10)

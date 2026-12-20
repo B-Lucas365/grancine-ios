@@ -39,3 +39,14 @@ Nenhuma biblioteca de terceiros: só frameworks da Apple. App leve, build rápid
 | Instancing (`MeshInstancesComponent`) | 120 poltronas em 3 chamadas de desenho (livre, ocupada, selecionada) |
 | Toque por raio | Cada poltrona tem uma caixa do tamanho real; o raio do dedo escolhe a primeira que atinge, sem 120 colisores |
 | Vista 2D | A própria sala vista de cima, com a câmera animada entre os modos; o toque escolhe a poltrona do mesmo jeito |
+
+## Compra
+
+| Tecnologia | Por quê |
+|---|---|
+| `@Observable` (Booking) | Um pedido compartilhado entre poltronas, bomboniere e pagamento, sem biblioteca extra |
+| `List` agrupada e Liquid Glass | Telas de pagamento com a cara dos Ajustes e da Apple Store |
+| SF Symbols | Todos os ícones são da Apple, com cores por categoria |
+| Core Image (`CIFilter.qrCodeGenerator`) | QR code do ingresso gerado no próprio aparelho |
+| JSON em Application Support com proteção de arquivo | Ingressos ficam salvos e protegidos pelo iOS, sem servidor |
+

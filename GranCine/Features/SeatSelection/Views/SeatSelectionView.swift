@@ -63,6 +63,17 @@ struct SeatSelectionView: View {
         .toolbar(inSeatView ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    model.toggleHouseLights()
+                } label: {
+                    Image(systemName: model.houseLightsOn ? "sun.max.fill" : "moon.stars.fill")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(model.houseLightsOn ? "Apagar as luzes da sala" : "Acender as luzes da sala")
+                .disabled(model.phase != .ready)
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
                 Picker("Visualização", selection: Binding(get: { model.presentation }, set: { model.setPresentation($0) })) {
                     Image(systemName: "view.3d").accessibilityLabel("Sala em 3D").tag(SeatSelectionModel.Presentation.room)
                     Image(systemName: "view.2d").accessibilityLabel("Vista de cima").tag(SeatSelectionModel.Presentation.plan)

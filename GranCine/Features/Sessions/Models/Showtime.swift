@@ -17,6 +17,12 @@ struct Showtime: Identifiable, Hashable, Sendable {
 
     func sessionID(for film: Film) -> String { "\(film.id)-\(id)" }
 
+    var start: Date {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return date }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: date) ?? date
+    }
+
     var dayLabel: String {
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return "Hoje" }

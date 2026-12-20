@@ -40,7 +40,7 @@ struct SeatViewPanel: View {
                 Button {
                     model.toggleHouseLights()
                 } label: {
-                    Image(systemName: model.houseLightsOn ? "sun.max.fill" : "moon.fill")
+                    Image(systemName: model.houseLightsOn ? "sun.max.fill" : "moon.stars.fill")
                         .contentTransition(.symbolEffect(.replace))
                         .frame(width: 40, height: 40)
                 }

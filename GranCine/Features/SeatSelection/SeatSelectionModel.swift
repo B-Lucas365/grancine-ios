@@ -135,6 +135,14 @@ final class SeatSelectionModel {
         }
     }
 
+    func makeBooking() -> Booking? {
+        guard let map, !map.selected.isEmpty else { return nil }
+        let seats = map.selected.compactMap(map.layout.seat).map {
+            Booking.Seat(id: $0.id, category: SeatCategory.of($0, in: map.layout))
+        }
+        return Booking(film: film, showtime: showtime, seats: seats)
+    }
+
     func toggleHouseLights() {
         houseLightsOn.toggle()
         scene.setHouseLights(on: houseLightsOn)
