@@ -88,28 +88,47 @@ final class TheaterScene {
 
     private func buildNumbers(_ layout: TheaterLayout) {
         let material = UnlitMaterial(color: .white, applyPostProcessToneMap: false)
-        var meshes: [Int: (mesh: MeshResource, center: SIMD3<Float>)] = [:]
         let tilt = simd_quatf(angle: -.pi / 3, axis: [1, 0, 0])
+        let gap: Float = 0.025
+        var glyphs: [String: MeshResource] = [:]
+        var placements: [String: [float4x4]] = [:]
+
+        func glyph(_ text: String) -> MeshResource {
+            if let mesh = glyphs[text] { return mesh }
+            let mesh = MeshResource.generateText(
+                text,
+                extrusionDepth: 0.004,
+                font: .systemFont(ofSize: 0.2, weight: .heavy),
+                containerFrame: .zero,
+                alignment: .left,
+                lineBreakMode: .byClipping
+            )
+            glyphs[text] = mesh
+            return mesh
+        }
+
         for seat in layout.seats {
-            if meshes[seat.number] == nil {
-                let mesh = MeshResource.generateText(
-                    "\(seat.number)",
-                    extrusionDepth: 0.004,
-                    font: .systemFont(ofSize: 0.26, weight: .bold),
-                    containerFrame: .zero,
-                    alignment: .center,
-                    lineBreakMode: .byClipping
-                )
-                meshes[seat.number] = (mesh, mesh.bounds.center)
+            let number = "\(seat.number)"
+            let letterBounds = glyph(seat.row).bounds
+            let numberBounds = glyph(number).bounds
+            let width = letterBounds.extents.x + gap + numberBounds.extents.x
+            let anchor = Transform(scale: .one, rotation: tilt, translation: seat.position + [0, 1.36, 0.36]).matrix
+            let letterX = -width / 2 - letterBounds.min.x
+            let numberX = -width / 2 + letterBounds.extents.x + gap - numberBounds.min.x
+            placements[seat.row, default: []].append(anchor * Transform(translation: [letterX, -letterBounds.center.y, 0]).matrix)
+            placements[number, default: []].append(anchor * Transform(translation: [numberX, -numberBounds.center.y, 0]).matrix)
+        }
+
+        for (text, transforms) in placements {
+            guard let mesh = glyphs[text], let data = try? LowLevelInstanceData(instanceCount: transforms.count) else { continue }
+            data.withMutableTransforms { buffer in
+                for (index, transform) in transforms.enumerated() { buffer[index] = transform }
             }
-            guard let entry = meshes[seat.number] else { continue }
-            let label = ModelEntity(mesh: entry.mesh, materials: [material])
-            label.position = -entry.center
-            let holder = Entity()
-            holder.orientation = tilt
-            holder.position = seat.position + [0, 1.36, 0.36]
-            holder.addChild(label)
-            numbers.addChild(holder)
+            let entity = ModelEntity(mesh: mesh, materials: [material])
+            if let instances = try? MeshInstancesComponent(mesh: mesh, instances: data) {
+                entity.components.set(instances)
+                numbers.addChild(entity)
+            }
         }
     }
 
