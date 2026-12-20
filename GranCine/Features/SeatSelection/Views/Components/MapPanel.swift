@@ -7,7 +7,32 @@ struct MapPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Capsule().fill(.white.opacity(0.25)).frame(width: 36, height: 5).frame(maxWidth: .infinity)
+            Grabber(isExpanded: model.isPanelExpanded) { model.setPanelExpanded(!model.isPanelExpanded) }
+            if model.isPanelExpanded {
+                details
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                Divider()
+            }
+            checkoutRow
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 18)
+        .padding(.top, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 30, style: .continuous))
+        .padding(.horizontal, 10)
+        .contentShape(.rect)
+        .gesture(DragGesture(minimumDistance: 12).onEnded { value in
+            if value.translation.height > 30 { model.setPanelExpanded(false) }
+            if value.translation.height < -30 { model.setPanelExpanded(true) }
+        })
+        .animation(.smooth, value: map.selected)
+        .animation(.smooth, value: model.focused)
+        .animation(.spring(duration: 0.4, bounce: 0.15), value: model.isPanelExpanded)
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if let seat = model.focusedSeat, let insight = model.insight(for: seat) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Fileira \(seat.row), Assento \(seat.number)").font(.title3.weight(.bold))
@@ -32,34 +57,52 @@ struct MapPanel: View {
             if !map.selected.isEmpty {
                 SelectedSeatsRow(ids: map.selected, onRemove: model.remove)
             }
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Total: \(map.total.brl)")
-                        .font(.headline.monospacedDigit())
-                        .contentTransition(.numericText())
-                    Text(map.selected.count == 1 ? "1 ingresso" : "\(map.selected.count) ingressos")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    if let booking = model.makeBooking() { router.push(.concessions(booking)) }
-                } label: {
-                    Text(map.selected.isEmpty ? "Comprar" : "Comprar \(map.total.brl)")
-                        .font(.headline)
-                        .padding(.horizontal, 10)
-                        .frame(minHeight: 46)
-                }
-                .buttonStyle(.glassProminent)
-                .disabled(map.selected.isEmpty)
-            }
         }
-        .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 30, style: .continuous))
-        .padding(.horizontal, 10)
-        .animation(.smooth, value: map.selected)
-        .animation(.smooth, value: model.focused)
+    }
+
+    private var checkoutRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.isPanelExpanded || map.selected.isEmpty ? "Total: \(map.total.brl)" : map.selected.joined(separator: ", "))
+                    .font(.headline.monospacedDigit())
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+                Text(map.selected.count == 1 ? "1 ingresso" : "\(map.selected.count) ingressos")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                if let booking = model.makeBooking() { router.push(.concessions(booking)) }
+            } label: {
+                Text(map.selected.isEmpty ? "Comprar" : "Comprar \(map.total.brl)")
+                    .font(.headline)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 46)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(map.selected.isEmpty)
+        }
+    }
+}
+
+private struct Grabber: View {
+    let isExpanded: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Capsule().fill(.white.opacity(0.25)).frame(width: 36, height: 5)
+                Image(systemName: isExpanded ? "chevron.compact.down" : "chevron.compact.up")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isExpanded ? "Recolher detalhes" : "Mostrar detalhes")
     }
 }
 

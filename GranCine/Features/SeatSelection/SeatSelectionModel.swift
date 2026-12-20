@@ -20,6 +20,7 @@ final class SeatSelectionModel {
     private(set) var focused: String?
     private(set) var houseLightsOn = true
     private(set) var showsNumbers = false
+    private(set) var isPanelExpanded = true
     private(set) var feedback = 0
     private(set) var rejection = 0
 
@@ -144,6 +145,12 @@ final class SeatSelectionModel {
         return Booking(film: film, showtime: showtime, seats: seats)
     }
 
+    func setPanelExpanded(_ expanded: Bool) {
+        guard isPanelExpanded != expanded else { return }
+        isPanelExpanded = expanded
+        feedback += 1
+    }
+
     func toggleNumbers() {
         guard let map else { return }
         showsNumbers.toggle()
@@ -174,6 +181,7 @@ final class SeatSelectionModel {
         if args[i + 1] == "plan" { setPresentation(.plan) }
         if args.contains("-numbers") { toggleNumbers() }
         if args.contains("-zoom") { scene.camera.stepOverheadZoom(2.2) }
+        if args.contains("-collapsed") { setPanelExpanded(false) }
     }
     #endif
 
