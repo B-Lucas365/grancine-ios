@@ -12,7 +12,7 @@ struct ShowtimeSchedule {
     static func days(for film: Film, count: Int = 6, now: Date = .now, calendar: Calendar = .current) -> [Day] {
         let today = calendar.startOfDay(for: now)
         return (0..<count).compactMap { offset in
-            let day = calendar.date(byAdding: .day, value: offset, to: today)!
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
             var random = SeededRandom("\(film.id)-\(Showtime.dayKey.string(from: day))")
             var times = slots.filter { _ in random.next() < 0.5 }
             if times.count < 3 { times = Array(slots.suffix(3)) }

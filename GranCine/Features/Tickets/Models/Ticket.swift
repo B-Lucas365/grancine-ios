@@ -38,7 +38,7 @@ struct Ticket: Identifiable, Codable, Hashable, Sendable {
 
     static func makeCode() -> String {
         let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-        return String((0..<8).map { _ in alphabet.randomElement()! })
+        return String((0..<8).map { _ in alphabet[Int.random(in: alphabet.indices)] })
     }
 }
 

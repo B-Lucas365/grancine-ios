@@ -12,11 +12,13 @@ final class SeatInstances {
 
     static let fabric = Theme.Seat.available
 
-    static let palette: [SeatMap.State: UIColor] = [
-        .available: Theme.Seat.available,
-        .occupied: Theme.Seat.occupied,
-        .selected: Theme.Seat.selected,
-    ]
+    static func color(for state: SeatMap.State) -> UIColor {
+        switch state {
+        case .available: Theme.Seat.available
+        case .occupied: Theme.Seat.occupied
+        case .selected: Theme.Seat.selected
+        }
+    }
 
     init(mesh: MeshResource, texture: TextureResource, base: float4x4) {
         self.mesh = mesh
@@ -31,7 +33,7 @@ final class SeatInstances {
 
     func material(for state: SeatMap.State, brightness: Float, natural: Bool = false) -> UnlitMaterial {
         var material = UnlitMaterial(applyPostProcessToneMap: false)
-        let tint = (natural ? Self.fabric : Self.palette[state]!).scaled(by: CGFloat(brightness))
+        let tint = (natural ? Self.fabric : Self.color(for: state)).scaled(by: CGFloat(brightness))
         material.color = .init(tint: tint, texture: .init(texture))
         return material
     }

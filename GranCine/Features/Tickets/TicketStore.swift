@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 
 @MainActor
 @Observable
@@ -27,13 +28,23 @@ final class TicketStore {
         save()
     }
 
+    private static let logger = Logger(subsystem: "dev.grancine", category: "TicketStore")
+
     private func load() {
-        guard let data = try? Data(contentsOf: url) else { return }
-        tickets = (try? JSONDecoder().decode([Ticket].self, from: data)) ?? []
+        guard FileManager.default.fileExists(atPath: url.path()) else { return }
+        do {
+            tickets = try JSONDecoder().decode([Ticket].self, from: Data(contentsOf: url))
+        } catch {
+            Self.logger.error("Falha ao ler ingressos: \(error.localizedDescription)")
+        }
     }
 
     private func save() {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(tickets).write(to: url, options: [.atomic, .completeFileProtection])
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(tickets).write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            Self.logger.error("Falha ao salvar ingressos: \(error.localizedDescription)")
+        }
     }
 }

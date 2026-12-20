@@ -67,7 +67,9 @@ final class TheaterScene {
             return
         }
         let state = map.state(of: focused)
-        focusSeat.model?.materials = [seats!.material(for: state, brightness: brightness)]
+        if let seats {
+            focusSeat.model?.materials = [seats.material(for: state, brightness: brightness)]
+        }
         focusHolder.isEnabled = true
         focusRing.isEnabled = true
         focusRing.position = seat.position + [0, 0.02, 0]
