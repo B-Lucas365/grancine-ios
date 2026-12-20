@@ -7,3 +7,6 @@ xcuserdata/
 .env*
 Config/Secrets.xcconfig
 GranCine/Info.plist
+
+Config/Secrets*.xcconfig
+*.example*
